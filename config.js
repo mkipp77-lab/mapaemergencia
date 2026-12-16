@@ -2,13 +2,15 @@
 //  CONFIGURACIÓN — es el único archivo que tenés que editar
 // ============================================================
 //
-//  Mientras SUPABASE_URL esté vacío, la app funciona en MODO PRUEBA:
+//  MODO PRUEBA en localhost: dejá SUPABASE_URL vacío y agregá DEMO: true a CONFIG.
 //  los reportes se guardan solo en tu navegador y nadie más los ve.
 //
 //  Para activarla de verdad: pegá acá los datos de tu proyecto de Supabase
 //  (Project Settings → API) y volvé a subir la carpeta.
 
 window.CONFIG = {
+  // Correo público del equipo para recibir pedidos privados de retiro. Dejar vacío si no está habilitado.
+  CORREO_RETIRO: "",
   SUPABASE_URL: "https://whllvpsufbhwyethggkf.supabase.co",
   // clave "anon public" (es pública por diseño; la seguridad está en las reglas de sql/instalar.sql)
   SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndobGx2cHN1ZmJod3lldGhnZ2tmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5OTAxMjUsImV4cCI6MjExMjU2NjEyNX0.1OMxtvzHwoYBLfFUZHIa-kqmTCVZCHOM_3rXXBUKZ7Y",
@@ -26,6 +28,7 @@ window.CONFIG = {
 
   // Inicio del corte general (para "¿desde cuándo estás sin luz?" y el contador)
   CORTE_INICIO: "2026-12-08T21:00:00-03:00",
+  CORTE_FIN: "", // Opcional. Fecha y hora de cierre con zona horaria, en el mismo formato que CORTE_INICIO.
   CORTE_ETIQUETA: "el martes 21 h",
 
   // Pregunta opcional "¿Hay un árbol caído en tu cuadra?" en el reporte

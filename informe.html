@@ -78,12 +78,12 @@ footer{font-size:12.5px;color:var(--mut);text-align:center;padding:10px 14px 24p
   <div class="upd"><span class="dot off" id="dot"></span><span id="upd">Cargando…</span></div>
   <div class="err" id="err" hidden></div>
   <div id="app"></div>
-  <div class="btns"><a class="p" href="./">Ver el mapa</a><button id="share">Compartir</button></div>
+  <div class="btns"><a class="p" href="./">Ver el mapa</a><button id="share" disabled>Compartir</button></div>
   <div class="note">
     <b>Cómo leer estos datos</b>
     <ul>
       <li>Son reportes anónimos de vecinos, sin verificar. Cada "vecino" es un celular o navegador. "Actualizaciones" son las veces que un vecino volvió a reportar, incluidos los "sigo igual", que mantienen al día el color del barrio. "Cambios de estado" son las actualizaciones en las que a un vecino le volvió o se le cortó la luz, el agua o la señal.</li>
-      <li>Luz, agua y señal: último reporte de cada vecino en las últimas 12 h. La evolución muestra el % de reportes de cada hora. Ojo: quien sigue sin luz vuelve a reportar más seguido que a quien ya le volvió, así que el % sin luz tiende a exagerar.</li><li>Recuperación: de los vecinos que reportaron sin luz y después actualizaron su reporte, cuántos dicen que ya les volvió. Progreso: cambios de las últimas 6 h.</li>
+      <li>Luz, agua y señal: último reporte de cada vecino en las últimas 12 h. La evolución muestra el % de reportes de cada hora. Ojo: quien sigue sin luz vuelve a reportar más seguido que a quien ya le volvió, así que el % sin luz tiende a exagerar.</li><li>Recuperación: de los vecinos que reportaron sin luz y después actualizaron su reporte, cuántos dicen que ya les volvió. Progreso: avisos de cambios de las últimas 6 h. Un mismo vecino puede informar varios cambios.</li>
       <li>Árboles: los confirmados son zonas de ~100 m con un árbol reportado por 2 o más vecinos, por uno con foto, o por uno y confirmado por otro ("sigue ahí"). Sale del conteo cuando 2 vecinos dicen que ya lo levantaron, o cuando alguien sube la foto del lugar despejado. Los despejados suman a los vecinos que avisaron que levantaron el árbol de su cuadra, a los despejados con esas confirmaciones y a los que registraron las cuadrillas. Un árbol que levantan sin que nadie lo marque sigue contando hasta que alguien avise.</li>
     </ul>
     Se actualiza solo cada 5 minutos. Datos abiertos y código en <a id="repo" href="https://github.com/guidoboselli/mapaemergencia">GitHub</a>.
@@ -95,7 +95,26 @@ footer{font-size:12.5px;color:var(--mut);text-align:center;padding:10px 14px 24p
 <script>
 (() => {
   const C = window.CONFIG || {};
-  const DEMO = !(C.SUPABASE_URL && C.SUPABASE_ANON_KEY);
+  const configurado = C.SUPABASE_URL && C.SUPABASE_ANON_KEY;
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+  const DEMO = !configurado && local && C.DEMO === true;
+  if (!configurado) {
+    document.getElementById("share").hidden = true;
+    if (!DEMO) {
+      document.getElementById("upd").textContent = "Informe no disponible";
+      const aviso = document.getElementById("err");
+      aviso.hidden = false;
+      aviso.setAttribute("role", "alert");
+      aviso.textContent = "No se pudo cargar la configuración del informe. Revisá tu conexión y probá de nuevo.";
+      const reintentar = document.createElement("button");
+      reintentar.textContent = "Reintentar";
+      reintentar.addEventListener("click", () => location.reload());
+      document.querySelector(".btns").append(reintentar);
+      return;
+    }
+    document.querySelector("h1").textContent = "Demostración local · Datos ficticios";
+    document.title = "Demostración local · Datos ficticios";
+  }
   if (C.REPO_URL) document.getElementById("repo").href = C.REPO_URL;
   const $ = (s) => document.querySelector(s);
   const nf = (v) => (v == null ? "–" : Number(v).toLocaleString("es-PY"));
@@ -108,9 +127,9 @@ footer{font-size:12.5px;color:var(--mut);text-align:center;padding:10px 14px 24p
   function ranking(D, k) {
     if (k === "arb") {
       const L = (D.barrios_arb || []).filter((b) => NOMBRE[b.id]).sort((a, b) => b.u - a.u || b.v - a.v).slice(0, 10);
-      if (!L.length) return '<div class="rk">Todavía no hay árboles con barrio identificado.</div>';
-      const conf = D.arboles && D.arboles.conf_niv;
-      return `<div class="rk"><h3>${conf ? "Barrios con más árboles urgentes confirmados" : "Barrios con más reportes de árboles urgentes (sin depurar)"}</h3><ol>${L.map((b) => `<li><span>${esc(NOMBRE[b.id])}</span><span><b style="color:var(--bad)">${nf(b.u)}</b><small>urgentes de ${nf(b.v)}${conf ? " confirmados" : ""}</small></span></li>`).join("")}</ol></div>`;
+      if (!L.length) return '<div class="rk">Todavía no hay avisos de árboles con barrio identificado.</div>';
+      const conf = D.arboles && (D.arboles.conf24 != null || D.arboles.conf_niv);
+      return `<div class="rk"><h3>${conf ? "Barrios con más zonas confirmadas con árboles urgentes" + (D.arboles.conf24 != null ? " · actividad en las últimas 24 h" : "") : "Barrios con más reportes de árboles urgentes (sin depurar)"}</h3><ol>${L.map((b) => `<li><span>${esc(NOMBRE[b.id])}</span><span><b style="color:var(--bad)">${nf(b.u)}</b><small>urgentes de ${nf(b.v)} ${conf ? "zonas confirmadas" : "reportes"}</small></span></li>`).join("")}</ol></div>`;
     }
     const t = { l: "luz", a: "agua", s: "señal" }[k];
     const L = (D.barrios || []).filter((b) => NOMBRE[b.id]).sort((a, b) => b[k] - a[k] || b.n - a.n).slice(0, 10);
@@ -180,7 +199,17 @@ footer{font-size:12.5px;color:var(--mut);text-align:center;padding:10px 14px 24p
     let h = "";
     // en positivo: cuántos ya tienen luz (hito: más de la mitad)
     const conLuz = sinLuz != null ? 100 - sinLuz : null, hL = D.ventana_h || 24;
-    h += `<p class="lead">${nf(D.vecinos)} vecinos reportaron su situación${conLuz != null ? (conLuz > 50 ? `. Más de la mitad ya tiene luz: el ${pf(conLuz, 0).replace(",0", "")} de los que reportaron en las últimas ${hL} h` : `: el ${pf(conLuz, 0).replace(",0", "")} de los que reportaron en las últimas ${hL} h ya tiene luz`) : ""}${arbTop != null ? CONF ? (despTop ? `. Ya se despejaron ${nf(despTop)} árboles y quedan confirmados en ${nf(arbTop)} puntos${R24 ? " (vistos en las últimas 24 h)" : ""}` : ` y hay árboles caídos confirmados en ${nf(arbTop)} puntos de la ciudad`) : ` y hay ${nf(arbTop)} árboles caídos sin levantar` : ""}.</p>`;
+    let arboles = "";
+    if (arbTop != null) {
+      if (R24 || CONF) {
+        const zona = arbTop === 1 ? "punto confirmado" : "puntos confirmados";
+        const despejados = despTop ? `. Ya se ${despTop === 1 ? "despejó 1 árbol" : "despejaron " + nf(despTop) + " árboles"}` : "";
+        arboles = `${despejados}. Hay ${nf(arbTop)} ${zona} con árboles caídos${R24 ? " (últimas 24 h)" : ""}`;
+      } else {
+        arboles = `. Hay ${nf(arbTop)} ${arbTop === 1 ? "reporte vigente" : "reportes vigentes"} de árboles caídos`;
+      }
+    }
+    h += `<p class="lead">${nf(D.vecinos)} vecinos reportaron su situación${conLuz != null ? (conLuz > 50 ? `. Más de la mitad ya tiene luz: el ${pf(conLuz, 0).replace(",0", "")} de los que reportaron en las últimas ${hL} h` : `: el ${pf(conLuz, 0).replace(",0", "")} de los que reportaron en las últimas ${hL} h ya tiene luz`) : ""}${arboles}.</p>`;
     h += `<div class="kpis k4">
       <div class="kpi acc"><b>${nf(D.vecinos)}</b><span>vecinos reportaron</span></div>
       ${MEJORAS_TOT ? `<div class="kpi ok"><b>✓ ${nf(MEJORAS_TOT)}</b><span>mejoras reportadas</span><small class="kd">volvió la luz, el agua o la señal · de ${nf(Math.max(0, (D.reportes || 0) - (D.vecinos || 0)))} actualizaciones</small></div>`
@@ -205,14 +234,25 @@ footer{font-size:12.5px;color:var(--mut);text-align:center;padding:10px 14px 24p
     }
     h += `<p class="sub" style="margin:2px 0 0">Tocá una barra para ver el ranking de barrios.</p>`;
     // progreso: cambios positivos de las últimas 24 h
-    if (CAMB && CAMB.length) {
-      const c6 = Date.now() - 6 * 3600e3;
+    const corte = actualizado.getTime();
+    const CAMB = (serieCambios || []).filter(c => {
+      const t = Date.parse(c.created_at);
+      return t >= corte - 24 * 3600e3 && t <= corte;
+    });
+    if (cambiosAtrasados) {
+      const fecha = consultaAt ? " Última consulta correcta " + consultaAt.toLocaleString("es-PY") + "." : "";
+      h += `<p class="err" role="status">No se pudo actualizar el progreso.${fecha} Se reintentará automáticamente.</p>`;
+    }
+    if (CAMB.length) {
+      const c6 = corte - 6 * 3600e3;
       const k = (sv, cb, d) => CAMB.filter((c) => c.servicio === sv && c.cambio === cb && (!d || Date.parse(c.created_at) >= c6)).length;
       const luzV = k("luz", "volvio", 1), luzC = k("luz", "se_corto", 1), aguaV = k("agua", "volvio", 1), arbL = k("arbol", "levantado", 1);
-      h += `<h2>Progreso · últimas 6 h</h2><p class="sub">Vecinos que actualizaron su reporte con buenas noticias · en 24 h: ${nf(k("luz", "volvio"))} recuperaron la luz y ${nf(k("luz", "se_corto"))} la perdieron</p>`;
-      h += `<div class="kpis k4"><div class="kpi ok"><b>▲ ${nf(luzV)}</b><span>recuperaron la luz</span></div><div class="kpi ok"><b>▲ ${nf(aguaV)}</b><span>recuperaron el agua</span></div><div class="kpi ok"><b>${nf(arbL)}</b><span>árboles levantados</span></div><div class="kpi"><b>▼ ${nf(luzC)}</b><span>volvieron a perder la luz</span></div></div>`;
+      const aviso = (n) => n === 1 ? "aviso" : "avisos";
+      const vueltas = k("luz", "volvio"), cortes = k("luz", "se_corto");
+      h += `<h2>Progreso · últimas 6 h</h2><p class="sub">Un vecino puede informar varios cambios. En 24 h hubo ${nf(vueltas)} ${aviso(vueltas)} de que volvió la luz y ${nf(cortes)} ${aviso(cortes)} de corte.</p>`;
+      h += `<div class="kpis k4"><div class="kpi ok"><b>▲ ${nf(luzV)}</b><span>${aviso(luzV)} de que volvió la luz</span></div><div class="kpi ok"><b>▲ ${nf(aguaV)}</b><span>${aviso(aguaV)} de que volvió el agua</span></div><div class="kpi ok"><b>${nf(arbL)}</b><span>árboles levantados</span></div><div class="kpi"><b>▼ ${nf(luzC)}</b><span>${aviso(luzC)} de corte de luz</span></div></div>`;
       // por hora: verde hacia arriba (volvió), rojo hacia abajo (se cortó)
-      const now = new Date(); now.setMinutes(0, 0, 0); const cols = [];
+      const now = new Date(corte); now.setMinutes(0, 0, 0); const cols = [];
       for (let i = 23; i >= 0; i--) {
         const a = now.getTime() - i * 3600e3, b = a + 3600e3;
         const inH = CAMB.filter((c) => { const t = Date.parse(c.created_at); return c.servicio === "luz" && t >= a && t < b; });
@@ -222,8 +262,8 @@ footer{font-size:12.5px;color:var(--mut);text-align:center;padding:10px 14px 24p
       let g = `<line x1="24" x2="${W}" y1="${mid}" y2="${mid}" stroke="var(--line)"/>`;
       cols.forEach((c, i) => {
         const x = 26 + i * bw, hu = (c.up / mx) * 60, hd = (c.dn / mx) * 60;
-        if (c.up) g += `<rect x="${x}" y="${mid - hu}" width="${bw - 2}" height="${hu}" fill="var(--ok)" rx="1"><title>${c.h} h: ${c.up} recuperaron la luz</title></rect>`;
-        if (c.dn) g += `<rect x="${x}" y="${mid}" width="${bw - 2}" height="${hd}" fill="var(--badf)" rx="1"><title>${c.h} h: ${c.dn} la perdieron</title></rect>`;
+        if (c.up) g += `<rect x="${x}" y="${mid - hu}" width="${bw - 2}" height="${hu}" fill="var(--ok)" rx="1"><title>${c.h} h: ${c.up} ${aviso(c.up)} de que volvió la luz</title></rect>`;
+        if (c.dn) g += `<rect x="${x}" y="${mid}" width="${bw - 2}" height="${hd}" fill="var(--badf)" rx="1"><title>${c.h} h: ${c.dn} ${aviso(c.dn)} de corte de luz</title></rect>`;
         if (i % 4 === 0) g += `<text x="${x + bw / 2}" y="${H - 4}" text-anchor="middle">${c.h}h</text>`;
       });
       g += `<text x="2" y="${mid - 48}">▲</text><text x="2" y="${mid + 56}">▼</text>`;
@@ -231,7 +271,7 @@ footer{font-size:12.5px;color:var(--mut);text-align:center;padding:10px 14px 24p
       const net = {};
       for (const c of CAMB) if (c.servicio === "luz" && NOMBRE[c.barrio_id] && Date.parse(c.created_at) >= c6) net[c.barrio_id] = (net[c.barrio_id] || 0) + (c.cambio === "volvio" ? 1 : -1);
       const top = Object.entries(net).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 5);
-      if (top.length) h += `<div class="rk" style="margin-top:8px"><h3>Barrios que más mejoran</h3><ol>${top.map(([id, v]) => `<li><span>${esc(NOMBRE[id])}</span><span><b style="color:var(--ok)">+${nf(v)}</b><small>hogares con luz</small></span></li>`).join("")}</ol></div>`;
+      if (top.length) h += `<div class="rk" style="margin-top:8px"><h3>Saldo de avisos de luz por barrio</h3><ol>${top.map(([id, v]) => `<li><span>${esc(NOMBRE[id])}</span><span><b style="color:var(--ok)">+${nf(v)}</b><small>reposiciones menos cortes</small></span></li>`).join("")}</ol></div>`;
     }
     // por ciudad (parche 14)
     const CI = (D.ciudades || []).filter((c) => c.n >= 3);
@@ -263,26 +303,32 @@ footer{font-size:12.5px;color:var(--mut);text-align:center;padding:10px 14px 24p
     h += chart(horas, [{ vals: get("luz"), color: "var(--acc)", fill: true }], { ymax: 100, unit: "%", aria: "Porcentaje de reportes con luz por hora" });
 
     // árboles
-    if (CONF) {
+    if (CONF || R24) {
       // primero lo resuelto: vecinos que avisaron que levantaron el árbol + despejados con votos, foto del después o registrados por cuadrillas
       const desp = (A.levantados || 0) + (A.lev_votos || 0) + (A.despejados_sin_reporte || 0);
-      h += `<h2>Árboles caídos</h2><div class="kpis">${desp ? `<div class="kpi ok" style="grid-column:1/-1"><b>✓ ${nf(desp)}</b><span>árboles ya despejados según vecinos y cuadrillas</span></div>` : ""}<div class="kpi acc"><b>${nf(R24 ? A.conf24 : A.confirmados)}</b><span>puntos con árbol confirmado${R24 ? " y reportado o con «sigue ahí» en las últimas 24 h" : " (2 vecinos, un «sigue ahí» o una foto)"}</span></div><div class="kpi bad"><b>${nf(R24 ? A.conf24_urg : A.conf_urg)}</b><span>de ellos urgentes (sobre cables o cortan el paso)</span></div></div>`;
-      if (R24) h += `<p class="sub" style="margin-top:8px">Desde el primer día se confirmaron ${nf(A.confirmados)} puntos. Muchos ya se levantaron sin que nadie avisara: por eso contamos solo los que alguien vio en las últimas 24 h.</p>`;
-      h += `<p class="sub" style="margin-top:12px">${A.conf_niv ? "Puntos confirmados según su nivel más urgente:" : `Reportes vigentes sin depurar: ${nf(A.vigentes)}, en ${nf(A.cuadras)} zonas de ~100 m. Pueden incluir el mismo árbol reportado por varios vecinos o árboles ya levantados. Por nivel de urgencia:`}</p>`;
+      h += `<h2>Árboles caídos</h2><div class="kpis">${desp ? `<div class="kpi ok" style="grid-column:1/-1"><b>✓ ${nf(desp)}</b><span>árboles ya despejados según vecinos y cuadrillas</span></div>` : ""}<div class="kpi acc"><b>${nf(R24 ? A.conf24 : A.confirmados)}</b><span>zonas con árbol confirmado${R24 ? " y actividad en las últimas 24 h" : " sin límite de tiempo"}</span></div><div class="kpi bad"><b>${nf(R24 ? A.conf24_urg : A.conf_urg)}</b><span>de ellos urgentes (sobre cables o cortan el paso)</span></div></div>`;
+      h += `<p class="sub" style="margin-top:8px">Cada punto confirmado del informe representa una zona de unos 100 m con uno o más avisos de árboles. El mapa agrupa por cercanía y permite cambiar el período. Las cifras pueden diferir.</p>`;
+      if (R24) h += `<p class="sub">Se cuentan las zonas con un reporte o un «sigue ahí» en las últimas 24 h.</p>`;
     } else h += `<h2>Árboles caídos</h2><p class="sub">${nf(A.vigentes)} reportes sin levantar en ${nf(A.cuadras)} zonas de ~100 m · <b style="color:var(--bad)">${nf(urg)} urgentes</b> (sobre cables o cortan el paso)</p>`;
-    const NV = R24 && A.conf24_niv ? A.conf24_niv : (CONF && A.conf_niv) ? A.conf_niv : A;   // con el parche 10, las barras suman los confirmados
-    const niveles = [["Sobre cables", NV.n4, true], ["Corta todo el paso", NV.n3, true], ["Ocupa un carril", NV.n2, false], ["En la vereda", NV.n1, false]];
+    // Cada desglose debe corresponder al mismo período y unidad que el total.
+    const NV = R24 ? A.conf24_niv : CONF ? A.conf_niv : A;
+    const niveles = [["Sobre cables", NV?.n4, true], ["Corta todo el paso", NV?.n3, true], ["Ocupa un carril", NV?.n2, false], ["En la vereda", NV?.n1, false]];
+    const completo = niveles.every(([, n]) => Number.isInteger(n) && n >= 0)
+      && niveles.reduce((suma, [, n]) => suma + n, 0) === arbTop;
+    if (!completo) h += `<p class="sub">Desglose por nivel de urgencia no disponible para este total.</p>`;
+    else if (CONF || R24) h += `<p class="sub">Zonas confirmadas según su nivel más urgente${R24 ? " · actividad en las últimas 24 h" : ""}</p>`;
     const mx = Math.max(1, ...niveles.map((x) => x[1] || 0));
     h += `<div class="tap" data-rk="arb" role="button" tabindex="0" aria-expanded="${abierto === "arb"}">`;
-    for (const [t, v, u] of niveles) h += `<div class="hb"><span>${t}</span><div class="bar"><i class="${u ? "u" : ""}" style="width:${((v || 0) / mx) * 78}%"></i><b>${nf(v)}</b></div></div>`;
-    h += `<p class="sub" style="margin:2px 0 0">${abierto === "arb" ? "▲ Ocultar" : "▼ Tocá para ver"} los barrios con más árboles urgentes${A.conf_niv ? " confirmados" : ""}</p></div>`;
+    if (completo) for (const [t, v, u] of niveles) h += `<div class="hb"><span>${t}</span><div class="bar"><i class="${u ? "u" : ""}" style="width:${((v || 0) / mx) * 78}%"></i><b>${nf(v)}</b></div></div>`;
+    h += `<p class="sub" style="margin:2px 0 0">${abierto === "arb" ? "▲ Ocultar" : "▼ Tocá para ver"} los barrios con más ${R24 || A.conf_niv ? "zonas confirmadas con árboles urgentes" : "reportes de árboles urgentes"}</p></div>`;
     if (abierto === "arb") h += ranking(D, "arb");
-    if (CONF && A.conf_niv) h += `<p class="sub" style="margin-top:10px">Reportes vigentes sin depurar: ${nf(A.vigentes)}, en ${nf(A.cuadras)} zonas de ~100 m. Pueden repetir el mismo árbol o incluir árboles ya levantados.</p>`;
+    if ((CONF || R24) && A.vigentes != null && A.cuadras != null) h += `<p class="sub" style="margin-top:10px">Reportes vigentes sin depurar: ${nf(A.vigentes)}, en ${nf(A.cuadras)} zonas de ~100 m. Pueden repetir el mismo árbol o incluir árboles ya levantados.</p>`;
     const levTot = (A.levantados || 0) + (A.lev_votos || 0);
     h += `<p class="sub" style="margin:14px 0 0">Los vecinos marcaron <b style="color:var(--ok)">${nf(levTot)}</b> árboles como levantados${A.lev_votos ? ` (${nf(A.lev_votos)} confirmados por 2 o más vecinos que pasaron por el lugar)` : ""}. Cualquier vecino puede confirmarlo desde el mapa, tocando el árbol.</p>`;
     if (A.fotos) h += `<p class="sub">${nf(A.fotos)} fotos de árboles subidas por vecinos.</p>`;
 
     $("#app").innerHTML = h;
+    $("#share").disabled = false;
   }
 
   const toggle = (el) => { const k = el.dataset.rk; abierto = abierto === k ? null : k; const y = el.getBoundingClientRect().top; render(last); const n = document.querySelector(`[data-rk="${k}"]`); if (n) scrollBy(0, n.getBoundingClientRect().top - y); };
@@ -290,21 +336,31 @@ footer{font-size:12.5px;color:var(--mut);text-align:center;padding:10px 14px 24p
   $("#app").addEventListener("keydown", (e) => { const el = e.target.closest("[data-rk]"); if (el && last && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggle(el); } });
 
   /* ---------- datos ---------- */
-  let last = null, actualizado = null, CAMB = null, CAMBIOS_TOT = null, MEJORAS_TOT = null, totAt = 0;
+  let last = null, actualizado = null, serieCambios = null, CAMBIOS_TOT = null, MEJORAS_TOT = null, totAt = 0;
+  let consultaAt = null, cambiosAtrasados = false, cargando = false, reintento;
   async function cargar() {
+    if (cargando) return;
+    cargando = true;
+    clearTimeout(reintento);
     try {
       let D;
-      if (DEMO) { D = demo(); CAMB = demoCambios(); CAMBIOS_TOT = Math.round(Math.max(0, (D.reportes || 0) - (D.vecinos || 0)) * 0.17); MEJORAS_TOT = Math.round(CAMBIOS_TOT * 0.6); }
+      if (DEMO) { D = demo(); serieCambios = demoCambios(); CAMBIOS_TOT = Math.round(Math.max(0, (D.reportes || 0) - (D.vecinos || 0)) * 0.17); MEJORAS_TOT = Math.round(CAMBIOS_TOT * 0.6); }
       else {
         const r = await fetch(C.SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/rpc/informe", {
           method: "POST", headers: { apikey: C.SUPABASE_ANON_KEY, Authorization: "Bearer " + C.SUPABASE_ANON_KEY, "Content-Type": "application/json" }, body: "{}" });
         if (!r.ok) throw new Error("HTTP " + r.status);
         D = await r.json();
+        if (!D || D.vecinos == null) throw new Error("vacío");
         try {
           const rc = await fetch(C.SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/rpc/cambios_rapidos", {
             method: "POST", headers: { apikey: C.SUPABASE_ANON_KEY, Authorization: "Bearer " + C.SUPABASE_ANON_KEY, "Content-Type": "application/json" }, body: "{}" });
-          if (rc.ok) CAMB = await rc.json();
-        } catch (e) {}
+          if (!rc.ok) throw new Error("HTTP " + rc.status);
+          const cambios = await rc.json();
+          if (!Array.isArray(cambios)) throw new Error("Cambios no disponibles");
+          serieCambios = cambios;
+          consultaAt = new Date();
+          cambiosAtrasados = false;
+        } catch (e) { cambiosAtrasados = true; }
         // total de cambios de estado desde el inicio: sale del panel técnico (en caché); se pide cada 15 min como mucho
         if (Date.now() - totAt > 15 * 60000) try {
           const rp = await fetch(C.SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/rpc/panel", {
@@ -312,30 +368,33 @@ footer{font-size:12.5px;color:var(--mut);text-align:center;padding:10px 14px 24p
           if (rp.ok) { const t = ((await rp.json()) || {}).tecnico || {}; if (t.act_cambio != null) { CAMBIOS_TOT = t.act_cambio; MEJORAS_TOT = t.act_mejora != null ? t.act_mejora : null; totAt = Date.now(); } }
         } catch (e) {}
       }
-      if (!D || D.vecinos == null) throw new Error("vacío");
       last = D; actualizado = D.actualizado ? new Date(D.actualizado) : new Date();
-      render(D); $("#err").hidden = true; $("#dot").classList.remove("off"); reloj();
+      render(D); $("#err").hidden = true; $("#dot").classList.toggle("off", cambiosAtrasados); reloj();
+      if (cambiosAtrasados) reintento = setTimeout(cargar, 60000);
     } catch (e) {
       console.error(e);
       if (!last) { $("#err").hidden = false; $("#err").textContent = "No se pudo cargar el informe. Se reintenta solo en un minuto."; }
-      $("#dot").classList.add("off"); setTimeout(cargar, 60000);
-    }
+      $("#dot").classList.add("off"); reintento = setTimeout(cargar, 60000);
+    } finally { cargando = false; }
   }
   function reloj() {
     if (!actualizado) return;
     const m = Math.max(0, Math.round((Date.now() - actualizado) / 60000));
     const hm = actualizado.toLocaleTimeString("es-PY", { hour: "2-digit", minute: "2-digit", hour12: false });
-    $("#upd").textContent = `Actualizado ${m < 1 ? "recién" : m < 60 ? "hace " + m + " min" : "a las " + hm} · se actualiza solo${DEMO ? " · prueba" : ""}`;
+    $("#upd").textContent = `Actualizado ${m < 1 ? "recién" : m < 60 ? "hace " + m + " min" : "a las " + hm} · ${cambiosAtrasados ? "progreso pendiente de actualización" : "se actualiza solo"}${DEMO ? " · prueba" : ""}`;
   }
   setInterval(reloj, 30000);
   setInterval(() => { if (document.visibilityState === "visible") cargar(); }, 5 * 60000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && actualizado && Date.now() - actualizado > 5 * 60000) cargar(); });
   cargar();
 
+  if (DEMO) return;
   $("#share").addEventListener("click", async () => {
     const url = location.href.split("#")[0];
-    const D = last || {}, A = D.arboles || {};
-    const t = `Informe en vivo del mapa de emergencia del Gran Asunción: ${nf(D.vecinos)} vecinos reportaron${D.luz != null ? `, ${pf(100 - D.luz, 0)} sigue sin luz` : ""}${A.vigentes != null ? ` y hay ${nf(A.vigentes)} árboles caídos` : ""}.`;
+    // Compartir el mismo resumen visible, con sus unidades y períodos.
+    const resumen = $("#app .lead")?.textContent;
+    if (!resumen) return;
+    const t = `Informe en vivo del mapa de emergencia del Gran Asunción. ${resumen}`;
     if (navigator.share) { try { await navigator.share({ title: document.title, text: t, url }); } catch (e) {} }
     else location.href = "https://wa.me/?text=" + encodeURIComponent(t + " " + url);
   });
@@ -349,7 +408,7 @@ footer{font-size:12.5px;color:var(--mut);text-align:center;padding:10px 14px 24p
     }
     return out;
   }
-  /* ---------- datos de prueba (solo sin Supabase) ---------- */
+  /* ---------- datos de prueba (solo en localhost sin Supabase y con CONFIG.DEMO en true) ---------- */
   function demo() {
     const ids = Object.keys(NOMBRE);
     const serie = [], us = [], now = new Date(); now.setMinutes(0, 0, 0);
